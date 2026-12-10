@@ -103,7 +103,7 @@ fun BlindNavNavHost(
             when (event) {
                 is GlobalActionEvent.NavigateTo -> navigateTo(event.route, announce = false)
                 GlobalActionEvent.NavigateBack -> {
-                    navController.popBackStack()
+                    if (navController.previousBackStackEntry != null) navController.popBackStack()
                 }
 
                 GlobalActionEvent.StartNavigation -> {
@@ -198,7 +198,7 @@ fun BlindNavNavHost(
                         isOnboardingCompleted = preferences?.safetyDisclaimerAccepted,
                         onNavigateNext = { completed ->
                             val target = if (completed) {
-                                BlindNavRoute.Home.route
+                                BlindNavRoute.Navigate.route
                             } else {
                                 BlindNavRoute.Onboarding.route
                             }
@@ -215,7 +215,7 @@ fun BlindNavNavHost(
                         onReadDisclaimerAloud = assistantViewModel::readSafetyDisclaimerAloud,
                         onCompleteOnboarding = {
                             assistantViewModel.completeOnboarding()
-                            navController.navigate(BlindNavRoute.Home.route) {
+                            navController.navigate(BlindNavRoute.Navigate.route) {
                                 popUpTo(BlindNavRoute.Onboarding.route) { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -240,8 +240,13 @@ fun BlindNavNavHost(
                 }
 
                 composable(BlindNavRoute.Navigate.route) {
+                    LaunchedEffect(Unit) { assistantViewModel.onRouteChanged(BlindNavRoute.Navigate) }
                     val vm: NavigationAssistViewModel = viewModel(factory = viewModelFactory)
                     NavigationAssistScreen(
+                        handsFreeEnabled = preferences?.wakeWordEnabled == true,
+                        onVoicePermissionChanged = assistantViewModel::refreshHandsFreeListening,
+                        mirrorPreview = preferences?.mirrorCameraPreview == true,
+                        preferredCameraIndex = preferences?.preferredCameraIndex ?: -1,
                         viewModel = vm,
                         startNavSignal = startNavSignal,
                         stopNavSignal = stopNavSignal,
@@ -255,13 +260,16 @@ fun BlindNavNavHost(
                             torchSignal = 0
                             pendingTorchExplicit = null
                         },
-                        onBack = { navController.popBackStack() }
+                        onOpenHome = { navigateTo(BlindNavRoute.Home) },
+                        onVoiceCommand = onRequestVoicePermissionAndListen
                     )
                 }
 
                 composable(BlindNavRoute.Read.route) {
                     val vm: ReadingAssistViewModel = viewModel(factory = viewModelFactory)
                     ReadingAssistScreen(
+                        mirrorPreview = preferences?.mirrorCameraPreview == true,
+                        preferredCameraIndex = preferences?.preferredCameraIndex ?: -1,
                         viewModel = vm,
                         scanSignal = scanSignal,
                         galleryImportSignal = galleryImportSignal,
@@ -405,7 +413,7 @@ fun BlindNavNavHost(
         }
 
         val imeVisible = WindowInsets.isImeVisible
-        val showGlobalBar = currentRoute != null &&
+        val showGlobalBar = currentRoute != null && currentRoute != BlindNavRoute.Navigate.route &&
             currentRoute != BlindNavRoute.Splash.route &&
             currentRoute != BlindNavRoute.Onboarding.route &&
             currentRoute != BlindNavRoute.Home.route &&
@@ -425,7 +433,7 @@ fun BlindNavNavHost(
             )
         }
 
-        val showBottomNav = currentRoute != null &&
+        val showBottomNav = currentRoute != null && currentRoute != BlindNavRoute.Navigate.route &&
             currentRoute != BlindNavRoute.Splash.route &&
             currentRoute != BlindNavRoute.Onboarding.route
 
@@ -435,7 +443,7 @@ fun BlindNavNavHost(
                 onNavigate = { targetRoute ->
                     if (currentRoute != targetRoute.route) {
                         navController.navigate(targetRoute.route) {
-                            popUpTo(BlindNavRoute.Home.route) {
+                            popUpTo(BlindNavRoute.Navigate.route) {
                                 inclusive = false
                             }
                             launchSingleTop = true

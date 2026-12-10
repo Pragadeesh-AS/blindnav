@@ -41,3 +41,11 @@ Verified directly against the bundled `app/src/main/assets/models/efficientdet_l
   - **2D bounding-box heuristic only:** Proximity urgency is derived from 2D bounding-box frame coverage and class priority, **not** true metric depth (no LiDAR/stereo).
   - **Out-of-distribution hazards:** COCO does **not** include stairs, curb drop-offs, potholes, uneven pavement, low-hanging branches, wet floors, or transparent glass doors.
   - **Environmental factors:** Motion blur, very low light, occlusion, or unusual camera angles reduce detection recall.
+
+## 6. Experimental Relative Depth Preview (MiDaS v2.1 Small)
+
+- **Enable:** In Object Detection, open the detection menu and choose **Show relative depth**. The preview is off by default.
+- **Model:** [Official MiDaS v2.1 mobile TFLite release](https://github.com/isl-org/MiDaS/releases/download/v2_1/model_opt.tflite), bundled as [midas_v21_small.tflite](app/src/main/assets/models/midas_v21_small.tflite). [MIT license](app/src/main/assets/models/midas_LICENSE.txt).
+- **Asset:** 66,338,288 bytes; SHA-256 `93d871071edff1218973ce25ee27ce95ccd20450c70a55e1b89efa3f5a772cdd`.
+- **Runtime:** Offline CPU inference. Samples the same camera feed as object detection at most once per second. Input is 256 × 256 RGB; output is a relative inverse-depth map.
+- **Interpretation:** Brighter areas are estimated to be nearer in the sampled frame. Brightness is scaled per frame and cannot be compared across frames or converted to meters. The preview does not feed obstacle announcements, haptics, or route guidance.

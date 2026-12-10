@@ -15,7 +15,7 @@ data class ObstacleAwarenessSnapshot(
     val lastAnnouncementText: String = "",
     val lastPredictionTimestampMs: Long = 0L,
     val isPredictionStale: Boolean = false,
-    val statusText: String = "Point rear camera ahead. Monocular detection cannot determine exact distance."
+    val statusText: String = "Point the camera ahead. Monocular detection cannot determine exact distance."
 )
 
 /**

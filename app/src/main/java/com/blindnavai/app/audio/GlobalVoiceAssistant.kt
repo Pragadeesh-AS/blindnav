@@ -151,9 +151,14 @@ class GlobalVoiceAssistant(
         }
 
         scope.launch {
-            wakeWordDetector.detections.collect {
+            wakeWordDetector.detections.collect { detection ->
                 if (isForeground && !isCommandCaptureActive && !audioFeedbackManager.ttsManager.isSpeaking.value) {
-                    onWakeWordDetected()
+                    if (detection.phrase == "Hey BlindNav") {
+                        onWakeWordDetected()
+                    } else {
+                        handleRecognizedHypotheses(listOf(detection.phrase))
+                        scheduleWakeWordResume()
+                    }
                 }
             }
         }
@@ -434,6 +439,11 @@ class GlobalVoiceAssistant(
         }
     }
 
+    fun refreshHandsFreeListening() {
+        syncWakeWordAndStartupGreeting()
+        if (!isCommandCaptureActive) refreshReadyState()
+    }
+
     private fun syncWakeWordAndStartupGreeting() {
         val micGranted = PermissionHelper.hasAudioPermission(appContext)
         if (isForeground &&
@@ -482,7 +492,7 @@ class GlobalVoiceAssistant(
         val wakeActive = wwState is WakeWordState.ListeningForeground
         val detail = when {
             !micPerm -> "Tap Speak to grant microphone access."
-            wakeActive -> "Listening for \"Hey BlindNav\" or tap Speak."
+            wakeActive -> "Listening. Say a command, or say \"Hey BlindNav\" for more."
             !_wakeWordEnabled.value -> "Wake word off. Tap Speak for voice commands."
             wwState is WakeWordState.LoadingModel -> "Loading offline wake-word model..."
             wwState is WakeWordState.Unavailable -> "Tap Speak for voice commands (wake word unavailable)."

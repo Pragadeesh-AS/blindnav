@@ -23,7 +23,8 @@ object OverlayCoordinateMapper {
         sourceWidth: Int,
         sourceHeight: Int,
         canvasWidth: Float,
-        canvasHeight: Float
+        canvasHeight: Float,
+        fillCenter: Boolean = false
     ): CanvasBoxRect {
         if (canvasWidth <= 0f || canvasHeight <= 0f) {
             return CanvasBoxRect(0f, 0f, 0f, 0f)
@@ -37,10 +38,9 @@ object OverlayCoordinateMapper {
             )
         }
 
-        val scale = min(
-            canvasWidth / sourceWidth.toFloat(),
-            canvasHeight / sourceHeight.toFloat()
-        )
+        val widthScale = canvasWidth / sourceWidth
+        val heightScale = canvasHeight / sourceHeight
+        val scale = if (fillCenter) maxOf(widthScale, heightScale) else min(widthScale, heightScale)
         val drawnWidth = sourceWidth * scale
         val drawnHeight = sourceHeight * scale
         val offsetX = (canvasWidth - drawnWidth) / 2f

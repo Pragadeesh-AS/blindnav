@@ -836,6 +836,7 @@ fun GlobalVoiceControlBar(
 
 @Composable
 fun DetectionOverlayCanvas(
+    mirrored: Boolean = false,
     obstacles: List<DetectedObstacle>,
     sourceWidth: Int,
     sourceHeight: Int,
@@ -851,11 +852,14 @@ fun DetectionOverlayCanvas(
                 HazardUrgency.FAR -> Color(0xFF90CAF9)
             }
             val mapped = OverlayCoordinateMapper.mapNormalizedBoxToFitCenterCanvas(
-                box = obstacle.box,
+                box = if (mirrored) obstacle.box.copy(
+                    left = 1f - obstacle.box.right, right = 1f - obstacle.box.left
+                ) else obstacle.box,
                 sourceWidth = sourceWidth,
                 sourceHeight = sourceHeight,
                 canvasWidth = size.width,
-                canvasHeight = size.height
+                canvasHeight = size.height,
+                fillCenter = true
             )
 
             drawRect(

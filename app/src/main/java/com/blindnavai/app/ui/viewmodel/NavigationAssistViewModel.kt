@@ -5,13 +5,16 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.blindnavai.app.audio.AssistiveAudioCategory
+import com.blindnavai.app.camera.CameraMode
 import com.blindnavai.app.camera.CameraSessionStatus
 import com.blindnavai.app.camera.SharedCameraManager
 import com.blindnavai.app.location.RoutePreviewState
+import com.blindnavai.app.ml.DepthPreviewController
 import com.blindnavai.app.ml.DetectedObstacle
 import com.blindnavai.app.ml.DetectorDelegate
 import com.blindnavai.app.ml.DetectorStatus
 import com.blindnavai.app.ml.FrameQualityAnalyzer
+import com.blindnavai.app.ml.FrameQualityStatus
 import com.blindnavai.app.ml.FrameRateCalculator
 import com.blindnavai.app.navigation.CameraHealthState
 import com.blindnavai.app.navigation.HapticTriggerMode
@@ -36,7 +39,7 @@ data class NavigationUiState(
     val isScanningActive: Boolean = true,
     val isMuted: Boolean = false,
     val obstacles: List<DetectedObstacle> = emptyList(),
-    val primaryAlertText: String = "Point rear camera ahead. Monocular detection cannot determine exact distance.",
+    val primaryAlertText: String = "Point the camera ahead. Monocular detection cannot determine exact distance.",
     val lastAnnouncementText: String = "",
     val cameraHealth: CameraHealthState = CameraHealthState.OK,
     val inferenceTimeMs: Long = 0L,
@@ -58,6 +61,8 @@ data class NavigationUiState(
 class NavigationAssistViewModel(
     private val container: AppContainer
 ) : ViewModel() {
+
+    val spokenCaption = container.ttsManager.spokenCaption
 
     companion object {
         const val CAMERA_OWNER_ID = "navigation_assistant"
@@ -82,6 +87,8 @@ class NavigationAssistViewModel(
         NavigationUiState(isMuted = audioPriorityManager.isNavigationMuted.value)
     )
     val uiState: StateFlow<NavigationUiState> = _uiState.asStateFlow()
+    private val depthPreview = DepthPreviewController(container.appContext, viewModelScope)
+    internal val depthPreviewState = depthPreview.state
 
     @Volatile
     private var engineConfig = NavigationEngineConfig()
@@ -121,6 +128,9 @@ class NavigationAssistViewModel(
 
         viewModelScope.launch {
             cameraStatus.collect { status ->
+                if ((status as? CameraSessionStatus.Active)?.mode != CameraMode.NAVIGATION_ANALYSIS) {
+                    depthPreview.clearFrame()
+                }
                 when (status) {
                     is CameraSessionStatus.Active -> {
                         lastFrameReceivedUptimeMs = SystemClock.uptimeMillis()
@@ -170,6 +180,7 @@ class NavigationAssistViewModel(
         viewModelScope.launch {
             while (isActive) {
                 delay(1500L)
+                depthPreview.expireFrame()
                 if (_uiState.value.isScanningActive &&
                     cameraStatus.value is CameraSessionStatus.Active
                 ) {
@@ -233,6 +244,7 @@ class NavigationAssistViewModel(
                 primaryAlertText = "Object awareness stopped."
             )
         }
+        depthPreview.clearFrame()
         audioPriorityManager.stopAllAudio(spokenConfirmation = "Object awareness stopped.")
     }
 
@@ -305,6 +317,8 @@ class NavigationAssistViewModel(
         return _uiState.value.isScanningActive && !container.obstacleDetector.isBusy()
     }
 
+    fun toggleDepthPreview() = depthPreview.toggle()
+
     fun onFrameAvailable(bitmap: Bitmap) {
         if (!_uiState.value.isScanningActive) {
             bitmap.recycle()
@@ -314,6 +328,15 @@ class NavigationAssistViewModel(
         val frameTs = SystemClock.uptimeMillis()
         lastFrameReceivedUptimeMs = frameTs
         val frameQuality = FrameQualityAnalyzer.analyzeBitmap(bitmap)
+        val activeCamera = cameraStatus.value as? CameraSessionStatus.Active
+        if (frameQuality.status == FrameQualityStatus.OK &&
+            activeCamera?.mode == CameraMode.NAVIGATION_ANALYSIS &&
+            _uiState.value.isScanningActive
+        ) {
+            depthPreview.submit(bitmap, frameTs)
+        } else {
+            depthPreview.clearFrame()
+        }
 
         container.obstacleDetector.detectLiveStreamAsync(
             bitmap = bitmap,

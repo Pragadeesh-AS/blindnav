@@ -8,6 +8,7 @@ import com.blindnavai.app.accessibility.HapticPattern
 import com.blindnavai.app.audio.SpeechPriority
 import com.blindnavai.app.audio.TtsLanguageStatus
 import com.blindnavai.app.audio.TtsVoiceLocaleOption
+import com.blindnavai.app.camera.AvailableCameraOption
 import com.blindnavai.app.data.local.TextSizePreference
 import com.blindnavai.app.data.local.UserPreferences
 import com.blindnavai.app.navigation.HapticTriggerMode
@@ -32,12 +33,18 @@ class SettingsViewModel(
     val ttsLanguageStatus: StateFlow<TtsLanguageStatus> = container.ttsManager.languageStatus
     val availableTtsLocales: StateFlow<List<TtsVoiceLocaleOption>> =
         container.ttsManager.availableLocales
+    val availableCameras: StateFlow<List<AvailableCameraOption>> =
+        container.sharedCameraManager.availableCameras
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     fun refreshTtsVoices() {
         container.ttsManager.refreshVoiceStatus()
+    }
+
+    fun refreshAvailableCameras() {
+        container.sharedCameraManager.refreshAvailableCameras()
     }
 
     fun setSpeechRate(rate: Float) {
@@ -161,6 +168,21 @@ class SettingsViewModel(
             container.repository.updateAutoReadScannedText(enabled)
             container.ttsManager.speak(
                 if (enabled) "Automatic reading after text scan enabled." else "Automatic reading after text scan disabled.",
+                SpeechPriority.SYSTEM,
+                forceInterrupt = true
+            )
+        }
+    }
+
+    fun setMirrorCameraPreview(enabled: Boolean) {
+        viewModelScope.launch { container.preferencesRepository.updateMirrorCameraPreview(enabled) }
+    }
+
+    fun setPreferredCameraIndex(index: Int, label: String) {
+        viewModelScope.launch {
+            container.repository.updatePreferredCameraIndex(index)
+            container.ttsManager.speak(
+                "Preferred camera set to $label.",
                 SpeechPriority.SYSTEM,
                 forceInterrupt = true
             )

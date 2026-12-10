@@ -58,6 +58,8 @@ class GlobalAssistantViewModel(
         assistant.onMicrophonePermissionResult(granted)
     }
 
+    fun refreshHandsFreeListening() = assistant.refreshHandsFreeListening()
+
     fun stopListening() {
         assistant.stopListening()
     }

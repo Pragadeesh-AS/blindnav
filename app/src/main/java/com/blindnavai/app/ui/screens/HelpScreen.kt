@@ -38,7 +38,7 @@ fun HelpScreen(
     val fullGuideSpeech = buildString {
         append("BlindNav AI Usage Instructions. ")
         append(SafetyConstants.FULL_DISCLAIMER)
-        append(" Navigation Assistant uses your rear camera to announce detected objects in left, center, or right regions. Monocular detection cannot reliably measure exact distance or confirm a path is clear. ")
+        append(" Navigation Assistant uses your selected camera to announce detected objects in left, center, or right regions. Monocular detection cannot reliably measure exact distance or confirm a path is clear. ")
         append("Reading Assistant captures printed signs or documents and reads recognized text aloud offline. ")
         append("GPS Navigation provides compass heading and distance to waypoints you save locally. ")
         append("Say Navigate, Read text, Scan, GPS, Where am I, Emergency, History, Settings, or Stop.")

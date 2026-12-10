@@ -42,8 +42,12 @@ data class WakeWordDetection(
  */
 object WakeWordMatcher {
     const val SAMPLE_RATE_HZ = 16000.0f
-    const val WAKE_GRAMMAR_JSON =
-        "[\"hey blind nav\", \"blind nav\", \"[unk]\"]"
+    private val directCommands = setOf(
+        "start navigation", "stop navigation", "start object detection", "stop object detection",
+        "open reading", "scan text", "open settings", "go home", "repeat", "open history", "help"
+    )
+    val grammarJson = (directCommands + listOf("hey blind nav", "blind nav", "[unk]"))
+        .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
 
     private val partialRegex = Regex("\"partial\"\\s*:\\s*\"([^\"]*)\"")
     private val textRegex = Regex("\"text\"\\s*:\\s*\"([^\"]*)\"")
@@ -68,6 +72,9 @@ object WakeWordMatcher {
             else -> null
         }
     }
+
+    fun extractFinalCommand(json: String?): String? =
+        json?.let { textRegex.find(it)?.groupValues?.get(1) }?.takeIf { it in directCommands }
 
     fun shouldCaptureMicrophone(
         wakeWordEnabled: Boolean,
@@ -226,7 +233,7 @@ class WakeWordDetector(
             val rec = recognizer ?: Recognizer(
                 model,
                 WakeWordMatcher.SAMPLE_RATE_HZ,
-                WakeWordMatcher.WAKE_GRAMMAR_JSON
+                WakeWordMatcher.grammarJson
             ).also { recognizer = it }
 
             val service = SpeechService(rec, WakeWordMatcher.SAMPLE_RATE_HZ)
@@ -289,7 +296,8 @@ class WakeWordDetector(
     }
 
     private fun handleHypothesis(rawJson: String?) {
-        val matched = WakeWordMatcher.extractWakePhrase(rawJson) ?: return
+        val matched = WakeWordMatcher.extractWakePhrase(rawJson)
+            ?: WakeWordMatcher.extractFinalCommand(rawJson) ?: return
         val now = System.currentTimeMillis()
         synchronized(this) {
             if (!WakeWordMatcher.shouldCaptureMicrophone(

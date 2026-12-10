@@ -67,6 +67,7 @@ fun SettingsScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val ttsStatus by viewModel.ttsLanguageStatus.collectAsStateWithLifecycle()
     val availableLocales by viewModel.availableTtsLocales.collectAsStateWithLifecycle()
+    val availableCameras by viewModel.availableCameras.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     var contactName by remember { mutableStateOf("") }
@@ -75,6 +76,7 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshTtsVoices()
+        viewModel.refreshAvailableCameras()
     }
 
     LaunchedEffect(prefs.emergencyContactName, prefs.emergencyContactNumber) {
@@ -388,10 +390,116 @@ fun SettingsScreen(
             }
 
             SettingToggleRow(
-                title = "Hey BlindNav Wake Word (Foreground)",
-                subtitle = "On-device wake-word listening only while BlindNav AI is open in the foreground",
+                title = "Hands-free voice commands",
+                subtitle = "While BlindNav is open, say 'open settings' or 'scan text'. Say 'Hey BlindNav' for other commands.",
                 checked = prefs.wakeWordEnabled,
                 onCheckedChange = { viewModel.setWakeWordEnabled(it) }
+            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = cardBorderStroke()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val selectedCameraLabel = if (prefs.preferredCameraIndex < 0) {
+                        "Auto (Rear first)"
+                    } else {
+                        availableCameras.firstOrNull { it.index == prefs.preferredCameraIndex }?.label
+                            ?: "Camera ${prefs.preferredCameraIndex + 1}"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Camera Selection: $selectedCameraLabel",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() }
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.refreshAvailableCameras() },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .accessibleButtonSemantics("Refresh available cameras")
+                        ) {
+                            Text("Refresh")
+                        }
+                    }
+                    Text(
+                        text = if (availableCameras.isEmpty()) {
+                            "No cameras detected yet. Tap Refresh or connect a camera."
+                        } else {
+                            "Detected ${availableCameras.size} camera(s). Auto tries Rear first and falls back automatically."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val isAutoSelected = prefs.preferredCameraIndex < 0
+                        if (isAutoSelected) {
+                            Button(
+                                onClick = { viewModel.setPreferredCameraIndex(-1, "Auto (Rear first)") },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .accessibleButtonSemantics("Auto camera selection, selected")
+                            ) {
+                                Text("Auto")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { viewModel.setPreferredCameraIndex(-1, "Auto (Rear first)") },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .accessibleButtonSemantics("Select Auto camera selection")
+                            ) {
+                                Text("Auto")
+                            }
+                        }
+
+                        availableCameras.forEach { cam ->
+                            val selected = prefs.preferredCameraIndex == cam.index
+                            if (selected) {
+                                Button(
+                                    onClick = { viewModel.setPreferredCameraIndex(cam.index, cam.label) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .accessibleButtonSemantics("${cam.label}, selected")
+                                ) {
+                                    Text(cam.label)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { viewModel.setPreferredCameraIndex(cam.index, cam.label) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .accessibleButtonSemantics("Select ${cam.label}")
+                                ) {
+                                    Text(cam.label)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingToggleRow(
+                title = "Mirror camera preview",
+                subtitle = "Flip the live view left to right. Scanned text and spoken directions stay unchanged.",
+                checked = prefs.mirrorCameraPreview,
+                onCheckedChange = viewModel::setMirrorCameraPreview
             )
 
             SettingToggleRow(

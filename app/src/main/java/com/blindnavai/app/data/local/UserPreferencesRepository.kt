@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -35,6 +36,8 @@ class UserPreferencesRepository(private val context: Context) {
         val HAPTIC_TRIGGER_MODE = stringPreferencesKey("haptic_trigger_mode")
         val AUTO_ANNOUNCE = booleanPreferencesKey("auto_announce_obstacles")
         val AUTO_READ_SCANNED_TEXT = booleanPreferencesKey("auto_read_scanned_text")
+        val MIRROR_CAMERA = booleanPreferencesKey("mirror_camera_preview")
+        val PREFERRED_CAMERA_INDEX = intPreferencesKey("preferred_camera_index")
         val HIGH_CONTRAST = booleanPreferencesKey("high_contrast_mode")
         val TEXT_SIZE_PREFERENCE = stringPreferencesKey("text_size_preference")
         val ANNOUNCE_COOLDOWN_MS = longPreferencesKey("announce_cooldown_ms")
@@ -72,6 +75,8 @@ class UserPreferencesRepository(private val context: Context) {
                 }.getOrDefault(HapticTriggerMode.ALL_DETECTIONS),
                 autoAnnounceObstacles = prefs[Keys.AUTO_ANNOUNCE] ?: true,
                 autoReadScannedText = prefs[Keys.AUTO_READ_SCANNED_TEXT] ?: true,
+                mirrorCameraPreview = prefs[Keys.MIRROR_CAMERA] ?: false,
+                preferredCameraIndex = prefs[Keys.PREFERRED_CAMERA_INDEX] ?: -1,
                 highContrastMode = prefs[Keys.HIGH_CONTRAST] ?: false,
                 textSizePreference = runCatching {
                     TextSizePreference.valueOf(
@@ -143,6 +148,14 @@ class UserPreferencesRepository(private val context: Context) {
         context.blindNavDataStore.edit { prefs ->
             prefs[Keys.AUTO_READ_SCANNED_TEXT] = enabled
         }
+    }
+
+    suspend fun updateMirrorCameraPreview(enabled: Boolean) {
+        context.blindNavDataStore.edit { it[Keys.MIRROR_CAMERA] = enabled }
+    }
+
+    suspend fun updatePreferredCameraIndex(index: Int) {
+        context.blindNavDataStore.edit { it[Keys.PREFERRED_CAMERA_INDEX] = index }
     }
 
     suspend fun updateHighContrastMode(enabled: Boolean) {

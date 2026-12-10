@@ -21,6 +21,8 @@ data class UserPreferences(
     val hapticTriggerMode: HapticTriggerMode = HapticTriggerMode.ALL_DETECTIONS,
     val autoAnnounceObstacles: Boolean = true,
     val autoReadScannedText: Boolean = true,
+    val mirrorCameraPreview: Boolean = false,
+    val preferredCameraIndex: Int = -1,
     val highContrastMode: Boolean = false,
     val textSizePreference: TextSizePreference = TextSizePreference.NORMAL,
     val announceCooldownMs: Long = SafetyConstants.DEFAULT_ANNOUNCE_COOLDOWN_MS,

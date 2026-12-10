@@ -9,6 +9,14 @@ import org.junit.Test
 class WakeWordMatcherTest {
 
     @Test
+    fun handsFreeCommandsRequireACompleteRecognizedPhrase() {
+        assertEquals("open settings", WakeWordMatcher.extractFinalCommand("""{"text":"open settings"}"""))
+        assertNull(WakeWordMatcher.extractFinalCommand("""{"partial":"open settings"}"""))
+        assertNull(WakeWordMatcher.extractFinalCommand("""{"text":"[unk] open settings"}"""))
+        assertNull(WakeWordMatcher.extractFinalCommand("""{"text":"blind nav"}"""))
+    }
+
+    @Test
     fun extractWakePhrase_detectsHeyBlindNavFromVoskPartialAndFinalJson() {
         assertEquals(
             "Hey BlindNav",

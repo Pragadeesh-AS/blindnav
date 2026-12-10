@@ -81,7 +81,7 @@ fun OnboardingScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                         .heightIn(min = 56.dp)
-                        .accessibleButtonSemantics("I understand safety notice, open Home dashboard")
+                        .accessibleButtonSemantics("I understand safety notice, open live object detection")
                 ) {
                     Text(
                         text = "I Understand — Continue",

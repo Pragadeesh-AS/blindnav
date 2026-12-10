@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -62,8 +63,12 @@ fun CameraPreviewContainer(
     mode: CameraMode,
     sharedCameraManager: SharedCameraManager,
     cameraEnabled: Boolean,
+    mirrorPreview: Boolean,
+    preferredCameraIndex: Int = -1,
     permissionExplanation: String,
     modifier: Modifier = Modifier,
+    requestAudioPermission: Boolean = false,
+    onVoicePermissionChanged: () -> Unit = {},
     canProcessAnalysisFrame: (() -> Boolean)? = null,
     onAnalysisFrame: ((Bitmap) -> Unit)? = null,
     onPermissionDeniedAnnouncement: (String) -> Unit = {},
@@ -77,12 +82,22 @@ fun CameraPreviewContainer(
         mutableStateOf(PermissionHelper.hasCameraPermission(context))
     }
     var hasRequestedOnce by rememberSaveable { mutableStateOf(false) }
+    var cameraIndex by rememberSaveable {
+        mutableIntStateOf(if (preferredCameraIndex >= 0) preferredCameraIndex else 0)
+    }
+    LaunchedEffect(preferredCameraIndex) {
+        if (preferredCameraIndex >= 0) {
+            cameraIndex = preferredCameraIndex
+        }
+    }
     var bindNonce by remember { mutableIntStateOf(0) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (Manifest.permission.RECORD_AUDIO in results) onVoicePermissionChanged()
+        val granted = PermissionHelper.hasCameraPermission(context)
         hasRequestedOnce = true
         hasCameraPermission = granted
         if (granted) {
@@ -114,9 +129,15 @@ fun CameraPreviewContainer(
         )
     )
 
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission && !hasRequestedOnce) {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+    LaunchedEffect(requestAudioPermission) {
+        val missingPermissions = buildList {
+            if (!hasCameraPermission) add(Manifest.permission.CAMERA)
+            if (requestAudioPermission && !PermissionHelper.hasAudioPermission(context)) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        if (missingPermissions.isNotEmpty() && !hasRequestedOnce) {
+            permissionLauncher.launch(missingPermissions.toTypedArray())
         }
     }
 
@@ -145,7 +166,7 @@ fun CameraPreviewContainer(
         }
     }
 
-    LaunchedEffect(hasCameraPermission, cameraEnabled, bindNonce, mode, previewViewRef) {
+    LaunchedEffect(hasCameraPermission, cameraEnabled, bindNonce, mode, previewViewRef, cameraIndex) {
         val previewView = previewViewRef ?: return@LaunchedEffect
         if (hasCameraPermission && cameraEnabled) {
             sharedCameraManager.bindSession(
@@ -153,6 +174,7 @@ fun CameraPreviewContainer(
                 mode = mode,
                 lifecycleOwner = lifecycleOwner,
                 previewView = previewView,
+                requestedCameraIndex = cameraIndex,
                 canProcessAnalysisFrame = canProcessAnalysisFrame,
                 onAnalysisFrame = onAnalysisFrame
             )
@@ -194,7 +216,7 @@ fun CameraPreviewContainer(
                     }
                 } else {
                     Button(
-                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -249,26 +271,36 @@ fun CameraPreviewContainer(
         }
 
         else -> {
+            val active = status as? CameraSessionStatus.Active
+            val cameraLabel = when (active?.lensFacing) {
+                CameraSelector.LENS_FACING_FRONT -> "Front camera"
+                CameraSelector.LENS_FACING_BACK -> "Rear camera"
+                else -> "Camera"
+            }
             Box(
                 modifier = modifier
                     .fillMaxWidth()
                     .background(Color(0xFF141414))
-                    .semantics { contentDescription = "Live rear camera preview" },
+                    .semantics { contentDescription = "Live ${cameraLabel.lowercase()} preview" },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .aspectRatio(3f / 4f, matchHeightConstraintsFirst = true)
+                    modifier = if (mode == CameraMode.NAVIGATION_ANALYSIS) Modifier.fillMaxSize()
+                    else Modifier.fillMaxSize().aspectRatio(3f / 4f, matchHeightConstraintsFirst = true)
                 ) {
                     AndroidView(
                         factory = { ctx ->
                             PreviewView(ctx).apply {
-                                scaleType = PreviewView.ScaleType.FIT_CENTER
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                scaleType = if (mode == CameraMode.NAVIGATION_ANALYSIS) PreviewView.ScaleType.FILL_CENTER
+                                else PreviewView.ScaleType.FIT_CENTER
                                 previewViewRef = this
                             }
                         },
                         update = { view ->
+                            // PreviewView already mirrors the front camera.
+                            val frontFacing = active?.lensFacing == CameraSelector.LENS_FACING_FRONT
+                            view.scaleX = if (mirrorPreview != frontFacing) -1f else 1f
                             if (previewViewRef !== view) {
                                 previewViewRef = view
                             }
@@ -292,11 +324,19 @@ fun CameraPreviewContainer(
                             ) {
                                 CircularProgressIndicator()
                                 Text(
-                                    text = "Starting rear camera...",
+                                    text = "Starting camera...",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
+                    }
+                }
+                if (active != null && active.cameraCount > 1) {
+                    Button(
+                        onClick = { cameraIndex = (active.cameraIndex + 1) % active.cameraCount },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                    ) {
+                        Text("Switch camera ($cameraLabel)")
                     }
                 }
             }

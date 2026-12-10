@@ -29,7 +29,7 @@ data class ReadingUiState(
     val recognizedText: String = "",
     val blockCount: Int = 0,
     val detectedMultiColumn: Boolean = false,
-    val statusMessage: String = "Point rear camera at a book, document, or signboard, or import an image from gallery.",
+    val statusMessage: String = "Point the camera at a book, document, or signboard, or import an image from gallery.",
     val qualityWarning: String? = null,
     val ocrScriptDescription: String = MlKitTextRecognizer.SUPPORTED_OCR_SCRIPT,
     val lastInferenceMs: Long = 0L,

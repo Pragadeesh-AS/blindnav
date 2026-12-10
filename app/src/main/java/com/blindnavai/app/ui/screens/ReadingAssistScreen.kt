@@ -66,6 +66,8 @@ import com.blindnavai.app.ui.viewmodel.ReadingAssistViewModel
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReadingAssistScreen(
+    mirrorPreview: Boolean,
+    preferredCameraIndex: Int = -1,
     viewModel: ReadingAssistViewModel,
     scanSignal: Int,
     galleryImportSignal: Int = 0,
@@ -163,6 +165,8 @@ fun ReadingAssistScreen(
                 border = cardBorderStroke()
             ) {
                 CameraPreviewContainer(
+                    mirrorPreview = mirrorPreview,
+                    preferredCameraIndex = preferredCameraIndex,
                     ownerId = ReadingAssistViewModel.CAMERA_OWNER_ID,
                     mode = CameraMode.READING_CAPTURE,
                     sharedCameraManager = viewModel.sharedCameraManager,

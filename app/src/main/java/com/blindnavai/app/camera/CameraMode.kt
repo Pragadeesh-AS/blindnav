@@ -5,12 +5,21 @@ enum class CameraMode {
     READING_CAPTURE
 }
 
+data class AvailableCameraOption(
+    val index: Int,
+    val lensFacing: Int,
+    val label: String
+)
+
 sealed class CameraSessionStatus {
     data object Idle : CameraSessionStatus()
     data class Initializing(val mode: CameraMode) : CameraSessionStatus()
     data class Active(
         val mode: CameraMode,
         val hasFlashUnit: Boolean,
+        val cameraIndex: Int,
+        val cameraCount: Int,
+        val lensFacing: Int,
         val isTorchEnabled: Boolean
     ) : CameraSessionStatus()
 

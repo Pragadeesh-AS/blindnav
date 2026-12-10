@@ -34,7 +34,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -163,7 +164,6 @@ fun HomeScreen(
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. BlindNav Branding + Assistant Availability Indicator
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,7 +178,7 @@ fun HomeScreen(
                         modifier = Modifier.semantics { heading() }
                     )
                     Text(
-                        text = "Voice-First Assistant",
+                        text = "Voice assistant",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -192,14 +192,13 @@ fun HomeScreen(
                 )
             }
 
-            // 2. Central Voice Hero: Large Mic Button + Waveform + Live Transcript/Response
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
                         liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
                     },
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 shape = MaterialTheme.shapes.large,
                 border = cardBorderStroke(isEmphasized = isListening || isError)
             ) {
@@ -273,7 +272,7 @@ fun HomeScreen(
                         text = responseText,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         textAlign = TextAlign.Center
                     )
 
@@ -304,8 +303,9 @@ fun HomeScreen(
                         }
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                     ) {
                         if (isSpeakingNow) {
@@ -318,7 +318,7 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Default.Stop, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Quiet")
+                                Text("Stop speaking")
                             }
                         }
                         if (isError) {
@@ -343,16 +343,68 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Default.RecordVoiceOver, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Voice Console")
+                            Text("Open assistant")
                         }
                     }
                 }
             }
 
-            // 3. Spoken Command Suggestions
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Your tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.semantics { heading() }
+                )
+
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 12.dp
+                    val twoColumns = maxWidth >= 316.dp * LocalDensity.current.fontScale
+                    val tileWidth = if (twoColumns) (maxWidth - gap) / 2 else maxWidth
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        HomeShortcutTile(
+                            title = "Navigate",
+                            subtitle = "Object alerts",
+                            icon = Icons.Default.Visibility,
+                            isEmergency = false,
+                            onClick = { onNavigate(BlindNavRoute.Navigate) },
+                            modifier = Modifier.width(tileWidth)
+                        )
+                        HomeShortcutTile(
+                            title = "Read",
+                            subtitle = "Scan text",
+                            icon = Icons.Default.DocumentScanner,
+                            isEmergency = false,
+                            onClick = { onNavigate(BlindNavRoute.Read) },
+                            modifier = Modifier.width(tileWidth)
+                        )
+                        HomeShortcutTile(
+                            title = "Directions",
+                            subtitle = "Map & GPS",
+                            icon = Icons.Default.Directions,
+                            isEmergency = false,
+                            onClick = { onNavigate(BlindNavRoute.Places) },
+                            modifier = Modifier.width(tileWidth)
+                        )
+                        HomeShortcutTile(
+                            title = "Emergency",
+                            subtitle = "SOS & dialer",
+                            icon = Icons.Default.Warning,
+                            isEmergency = true,
+                            onClick = { onNavigate(BlindNavRoute.Emergency) },
+                            modifier = Modifier.width(tileWidth)
+                        )
+                    }
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Try Saying",
+                    text = "Voice shortcuts",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -382,62 +434,6 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Four Secondary Shortcuts: Navigate, Read, Directions, Emergency
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Quick Shortcuts",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.semantics { heading() }
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    HomeShortcutTile(
-                        title = "Navigate",
-                        subtitle = "Object alerts",
-                        icon = Icons.Default.Visibility,
-                        isEmergency = false,
-                        onClick = { onNavigate(BlindNavRoute.Navigate) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HomeShortcutTile(
-                        title = "Read",
-                        subtitle = "Scan text",
-                        icon = Icons.Default.DocumentScanner,
-                        isEmergency = false,
-                        onClick = { onNavigate(BlindNavRoute.Read) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    HomeShortcutTile(
-                        title = "Directions",
-                        subtitle = "Map & GPS",
-                        icon = Icons.Default.Directions,
-                        isEmergency = false,
-                        onClick = { onNavigate(BlindNavRoute.Places) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HomeShortcutTile(
-                        title = "Emergency",
-                        subtitle = "SOS & dialer",
-                        icon = Icons.Default.Warning,
-                        isEmergency = true,
-                        onClick = { onNavigate(BlindNavRoute.Emergency) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // 5. Compact Utility Row: History & Offline Check
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -480,72 +476,33 @@ private fun HomeShortcutTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (isEmergency) {
-        Button(
-            onClick = onClick,
-            modifier = modifier
-                .heightIn(min = 74.dp)
-                .accessibleButtonSemantics("Emergency: $title. $subtitle"),
-            shape = MaterialTheme.shapes.medium,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
-            )
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .accessibleButtonSemantics("$title. $subtitle"),
+        shape = MaterialTheme.shapes.medium,
+        color = if (isEmergency) colors.error else colors.surface,
+        contentColor = if (isEmergency) colors.onError else colors.onSurface,
+        border = if (isEmergency) null else cardBorderStroke()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-    } else {
-        OutlinedButton(
-            onClick = onClick,
-            modifier = modifier
-                .heightIn(min = 74.dp)
-                .accessibleButtonSemantics("$title. $subtitle"),
-            shape = MaterialTheme.shapes.medium,
-            border = cardBorderStroke(),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isEmergency) colors.onError else colors.primary,
+                modifier = Modifier.padding(bottom = 4.dp).size(24.dp)
             )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isEmergency) colors.onError else colors.onSurfaceVariant
+            )
         }
     }
 }

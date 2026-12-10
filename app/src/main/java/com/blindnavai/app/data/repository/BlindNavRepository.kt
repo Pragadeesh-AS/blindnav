@@ -207,6 +207,9 @@ class BlindNavRepository(
     suspend fun updateAutoReadScannedText(enabled: Boolean) =
         preferencesRepository.updateAutoReadScannedText(enabled)
 
+    suspend fun updatePreferredCameraIndex(index: Int) =
+        preferencesRepository.updatePreferredCameraIndex(index)
+
     suspend fun updateHighContrastMode(enabled: Boolean) =
         preferencesRepository.updateHighContrastMode(enabled)
 

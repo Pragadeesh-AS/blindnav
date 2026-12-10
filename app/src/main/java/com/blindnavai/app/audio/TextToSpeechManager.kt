@@ -76,6 +76,30 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
+    private val _spokenCaption = MutableStateFlow<String?>(null)
+    val spokenCaption: StateFlow<String?> = _spokenCaption.asStateFlow()
+    private val captionLock = Any()
+    private val pendingCaptions = mutableMapOf<String, String>()
+    private var speakingCaptionId: String? = null
+
+    private fun clearCaption(id: String? = null) = synchronized(captionLock) {
+        if (id == null) pendingCaptions.clear() else pendingCaptions.remove(id)
+        if (id == null || id == speakingCaptionId) {
+            speakingCaptionId = null
+            _spokenCaption.value = null
+        }
+    }
+
+    private fun enqueueSpeech(text: String, mode: Int, id: String): Boolean {
+        synchronized(captionLock) {
+            if (mode == TextToSpeech.QUEUE_FLUSH) clearCaption()
+            pendingCaptions[id] = text
+        }
+        val accepted = tts?.speak(text, mode, null, id) == TextToSpeech.SUCCESS
+        if (!accepted) clearCaption(id)
+        return accepted
+    }
+
     private val _lastSpokenText = MutableStateFlow("")
     val lastSpokenText: StateFlow<String> = _lastSpokenText.asStateFlow()
 
@@ -130,19 +154,32 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
         engine.setPitch(speechPitch)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
+                synchronized(captionLock) {
+                    pendingCaptions.remove(utteranceId)?.let { text ->
+                        speakingCaptionId = utteranceId
+                        _spokenCaption.value = text
+                    }
+                }
                 _isSpeaking.value = true
             }
 
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                clearCaption(utteranceId)
+            }
+
             override fun onDone(utteranceId: String?) {
+                clearCaption(utteranceId)
                 handleUtteranceFinished(utteranceId)
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
+                clearCaption(utteranceId)
                 handleUtteranceError(utteranceId)
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
+                clearCaption(utteranceId)
                 handleUtteranceError(utteranceId)
             }
         })
@@ -390,8 +427,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
         currentPriority = priority
         val utteranceId = UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
-        tts?.speak(cleaned, queueMode, null, utteranceId)
-        return true
+        return enqueueSpeech(cleaned, queueMode, utteranceId)
     }
 
     fun speakDocument(
@@ -411,6 +447,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
         val paused = readingController.pause()
         if (paused) {
             activeUtteranceId = null
+            clearCaption()
             tts?.stop()
             _isSpeaking.value = false
             _readingState.value = readingController.currentState()
@@ -438,6 +475,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
     fun stopReading() {
         activeUtteranceId = null
         readingController.stop()
+        clearCaption()
         tts?.stop()
         _isSpeaking.value = false
         currentPriority = SpeechPriority.SYSTEM
@@ -450,7 +488,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
         _isSpeaking.value = true
         val utteranceId = "$DOC_UTTERANCE_PREFIX${sessionId}_$chunkIndex"
         activeUtteranceId = utteranceId
-        tts?.speak(chunkText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        enqueueSpeech(chunkText, TextToSpeech.QUEUE_FLUSH, utteranceId)
     }
 
     fun repeatLast(bypassMute: Boolean = true) {
@@ -466,6 +504,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
             readingController.pause()
             _readingState.value = readingController.currentState()
         }
+        clearCaption()
         tts?.stop()
         _isSpeaking.value = false
         currentPriority = SpeechPriority.SYSTEM
@@ -478,6 +517,7 @@ class TextToSpeechManager(context: Context) : TextToSpeech.OnInitListener {
     fun shutdown() {
         readingController.clearDocument()
         _readingState.value = ReadingPlaybackState.Idle
+        clearCaption()
         tts?.stop()
         tts?.shutdown()
         tts = null
