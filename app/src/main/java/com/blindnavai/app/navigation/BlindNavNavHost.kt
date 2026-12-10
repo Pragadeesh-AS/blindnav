@@ -24,6 +24,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.blindnavai.app.audio.GlobalActionEvent
+import com.blindnavai.app.audio.GlobalAssistantState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.blindnavai.app.audio.SpeechPriority
 import com.blindnavai.app.data.local.UserPreferences
 import com.blindnavai.app.ui.components.BlindNavBottomNavBar
@@ -182,7 +185,29 @@ fun BlindNavNavHost(
         }
     }
 
+    val voiceSubtitle = when (val s = assistantState) {
+        is GlobalAssistantState.Listening -> s.partialTranscript.takeIf { it.isNotBlank() }?.let { "Mic: \"$it\"" }
+        is GlobalAssistantState.Processing -> "Mic: \"${s.transcript}\""
+        else -> null
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
+        if (voiceSubtitle != null &&
+            currentRoute != BlindNavRoute.Splash.route &&
+            currentRoute != BlindNavRoute.Onboarding.route
+        ) {
+            androidx.compose.material3.Surface(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                androidx.compose.material3.Text(
+                    text = voiceSubtitle,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -224,19 +249,12 @@ fun BlindNavNavHost(
                 }
 
                 composable(BlindNavRoute.Home.route) {
-                    HomeScreen(
-                        assistantState = assistantState,
-                        wakeWordState = wakeWordState,
-                        speechCapability = speechCapability,
-                        isSpeaking = isSpeaking,
-                        onMicrophoneClick = onRequestVoicePermissionAndListen,
-                        onStopListening = assistantViewModel::stopListening,
-                        onStopSpeaking = assistantViewModel::stopSpeaking,
-                        onConfirmPrompt = assistantViewModel::confirmConversationPrompt,
-                        onDenyPrompt = assistantViewModel::denyConversationPrompt,
-                        onRunCommandDirectly = assistantViewModel::executeCommandDirectly,
-                        onNavigate = { route -> navigateTo(route, announce = true) }
-                    )
+                    LaunchedEffect(Unit) {
+                        navController.navigate(BlindNavRoute.Navigate.route) {
+                            popUpTo(BlindNavRoute.Home.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 }
 
                 composable(BlindNavRoute.Navigate.route) {
@@ -413,27 +431,7 @@ fun BlindNavNavHost(
         }
 
         val imeVisible = WindowInsets.isImeVisible
-        val showGlobalBar = currentRoute != null && currentRoute != BlindNavRoute.Navigate.route &&
-            currentRoute != BlindNavRoute.Splash.route &&
-            currentRoute != BlindNavRoute.Onboarding.route &&
-            currentRoute != BlindNavRoute.Home.route &&
-            currentRoute != BlindNavRoute.Voice.route
-
-        if (showGlobalBar && !imeVisible) {
-            GlobalVoiceControlBar(
-                assistantState = assistantState,
-                wakeWordState = wakeWordState,
-                speechCapability = speechCapability,
-                isSpeaking = isSpeaking,
-                onMicrophoneClick = onRequestVoicePermissionAndListen,
-                onStopListening = assistantViewModel::stopListening,
-                onStopSpeaking = assistantViewModel::stopSpeaking,
-                onConfirmPrompt = assistantViewModel::confirmConversationPrompt,
-                onDenyPrompt = assistantViewModel::denyConversationPrompt
-            )
-        }
-
-        val showBottomNav = currentRoute != null && currentRoute != BlindNavRoute.Navigate.route &&
+        val showBottomNav = currentRoute != null &&
             currentRoute != BlindNavRoute.Splash.route &&
             currentRoute != BlindNavRoute.Onboarding.route
 

@@ -73,6 +73,10 @@ class ObstacleAwarenessEngine(
         )
     }
 
+    fun clearRangeReference() = engine.clearRangeReference()
+
+    fun calibrateRange(nowMs: Long) = engine.calibrateRange(nowMs)
+
     fun getLastAnnouncementText(): String = engine.getLastAnnouncementText()
 
     @Synchronized

@@ -36,7 +36,7 @@ class ObstacleAwarenessEngineTest {
         )
 
         val activeScene = engine.describeCurrentScene(nowMs = 2500L)
-        assertTrue(activeScene.contains("Person detected ahead"))
+        assertTrue(activeScene.contains("Person,"))
         assertFalse(activeScene.contains("safe crossing", ignoreCase = true))
 
         // After threshold with no new frames, staleness triggers and scene description discloses it

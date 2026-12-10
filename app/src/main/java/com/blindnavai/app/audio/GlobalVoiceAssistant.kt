@@ -457,7 +457,7 @@ class GlobalVoiceAssistant(
         }
 
         wakeWordDetector.configure(
-            enabled = _wakeWordEnabled.value,
+            enabled = true,
             foreground = isForeground && onboardingCompleted,
             suppressedForSpeechOrCommand = isCommandCaptureActive ||
                 audioFeedbackManager.ttsManager.isSpeaking.value ||

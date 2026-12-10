@@ -129,6 +129,7 @@ class NavigationAssistViewModel(
         viewModelScope.launch {
             cameraStatus.collect { status ->
                 if ((status as? CameraSessionStatus.Active)?.mode != CameraMode.NAVIGATION_ANALYSIS) {
+                    obstacleEngine.clearRangeReference()
                     depthPreview.clearFrame()
                 }
                 when (status) {
@@ -316,6 +317,8 @@ class NavigationAssistViewModel(
     fun canProcessNextFrame(): Boolean {
         return _uiState.value.isScanningActive && !container.obstacleDetector.isBusy()
     }
+
+    fun calibrateRange() = speakMessage(obstacleEngine.calibrateRange(SystemClock.uptimeMillis()))
 
     fun toggleDepthPreview() = depthPreview.toggle()
 

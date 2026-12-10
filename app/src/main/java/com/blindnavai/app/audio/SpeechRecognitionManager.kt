@@ -61,6 +61,8 @@ class SpeechRecognitionManager(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
+    private var usingOnDeviceRecognizer: Boolean = false
+    private var retriedWithSystemRecognizer: Boolean = false
 
     private val _capability = MutableStateFlow(detectCapability())
     val capability: StateFlow<SpeechRecognitionCapability> = _capability.asStateFlow()
@@ -148,31 +150,39 @@ class SpeechRecognitionManager(context: Context) {
             }
 
             // Recreate cleanly if needed and choose on-device recognizer when supported
-            runCatching { speechRecognizer?.destroy() }
-            speechRecognizer = if (cap == SpeechRecognitionCapability.ON_DEVICE &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            ) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(appContext)
-            }.apply {
-                setRecognitionListener(recognitionListener)
-            }
+            retriedWithSystemRecognizer = false
+            startRecognizerOnMain(useOnDevice = cap == SpeechRecognitionCapability.ON_DEVICE &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        }
+    }
 
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+    private fun startRecognizerOnMain(useOnDevice: Boolean) {
+        runCatching { speechRecognizer?.destroy() }
+        usingOnDeviceRecognizer = useOnDevice
+        speechRecognizer = if (useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(appContext)
+        }.apply {
+            setRecognitionListener(recognitionListener)
+        }
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            if (useOnDevice) {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             }
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        }
 
-            _partialTranscript.value = ""
-            _state.value = VoiceListeningState.Listening
-            runCatching {
+        _partialTranscript.value = ""
+        _state.value = VoiceListeningState.Listening
+        runCatching {
                 speechRecognizer?.startListening(intent)
             }.onFailure { error ->
                 _state.value = VoiceListeningState.Error(
@@ -181,7 +191,6 @@ class SpeechRecognitionManager(context: Context) {
                 releaseRecognizerOnMain()
                 finishSessionCallback()
             }
-        }
     }
 
     fun stopListening() {
@@ -235,6 +244,15 @@ class SpeechRecognitionManager(context: Context) {
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
+            if (usingOnDeviceRecognizer &&
+                !retriedWithSystemRecognizer &&
+                (error == 12 || error == 13 || error == 14) &&
+                SpeechRecognizer.isRecognitionAvailable(appContext)
+            ) {
+                retriedWithSystemRecognizer = true
+                startRecognizerOnMain(useOnDevice = false)
+                return
+            }
             val message = when (error) {
                 SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error."
                 SpeechRecognizer.ERROR_CLIENT -> "Speech recognizer client error."

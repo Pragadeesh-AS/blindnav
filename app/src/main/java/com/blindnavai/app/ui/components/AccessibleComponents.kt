@@ -312,7 +312,6 @@ private data class BottomNavTab(
 )
 
 private val PrimaryBottomNavTabs = listOf(
-    BottomNavTab(BlindNavRoute.Home, "Home", Icons.Default.Home, "Home dashboard"),
     BottomNavTab(BlindNavRoute.Navigate, "Detect", Icons.Default.Visibility, "Live object detection"),
     BottomNavTab(BlindNavRoute.Read, "Read", Icons.Default.DocumentScanner, "Reading assistant"),
     BottomNavTab(BlindNavRoute.Places, "Map", Icons.Default.Explore, "Map directions and compass"),

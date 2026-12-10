@@ -40,6 +40,18 @@ class NavigationEngineTest {
     }
 
     @Test
+    fun calibratedRangeUsesScaleAndClearsWhenTargetIsLost() {
+        val engine = NavigationEngine()
+        val config = NavigationEngineConfig(minStableHits = 1)
+        val chair = detection("chair", 0.9f, 0.3f, 0.25f, 0.7f, 0.75f)
+        engine.processDetections(listOf(chair), FrameQualityStatus.OK, 1000, config)
+        engine.calibrateRange(1050)
+        val smaller = chair.copy(box = NormalizedBox(0.4f, 0.375f, 0.6f, 0.625f))
+        val next = engine.processDetections(listOf(smaller), FrameQualityStatus.OK, 1100, config)
+        assertEquals("Chair, move left or right", next.statusText)
+    }
+
+    @Test
     fun confidenceFilteringAndTemporalSmoothing_rejectsSingleFrameFlickerAndPromotesStableDetections() {
         val engine = NavigationEngine()
         val config = NavigationEngineConfig(minConfidenceThreshold = 0.50f, minStableHits = 2)
@@ -48,7 +60,7 @@ class NavigationEngineTest {
         val lowConf = detection("chair", 0.35f, 0.4f, 0.4f, 0.6f, 0.7f)
         val d1 = engine.processDetections(listOf(lowConf), FrameQualityStatus.OK, 1000L, config)
         assertTrue(d1.stableObstacles.isEmpty())
-        assertNull(d1.announcementToSpeak)
+        assertEquals("No object detected.", d1.announcementToSpeak?.text)
 
         // First frame of valid detection -> pending stability (not yet promoted)
         val personLeft = detection("person", 0.80f, 0.05f, 0.2f, 0.25f, 0.8f)
@@ -59,7 +71,7 @@ class NavigationEngineTest {
         val d3 = engine.processDetections(listOf(personLeft), FrameQualityStatus.OK, 1250L, config)
         assertEquals(1, d3.stableObstacles.size)
         assertEquals(SpatialZone.LEFT, d3.primaryObstacle?.zone)
-        assertEquals("Person detected on the left.", d3.announcementToSpeak?.text)
+        assertEquals("Person, move right", d3.announcementToSpeak?.text)
     }
 
     @Test
@@ -67,7 +79,7 @@ class NavigationEngineTest {
         val engine = NavigationEngine()
         val config = NavigationEngineConfig(minConfidenceThreshold = 0.50f, minStableHits = 2)
 
-        val bicycleRight = detection("bicycle", 0.92f, 0.75f, 0.2f, 0.95f, 0.8f)
+        val bicycleRight = detection("bicycle", 0.92f, 0.75f, 0.3f, 0.95f, 0.5f)
         val chairCenter = detection("chair", 0.74f, 0.40f, 0.45f, 0.60f, 0.75f)
 
         engine.processDetections(listOf(bicycleRight, chairCenter), FrameQualityStatus.OK, 1000L, config)
@@ -81,7 +93,7 @@ class NavigationEngineTest {
         assertEquals(2, decision.stableObstacles.size)
         assertEquals("chair", decision.primaryObstacle?.label)
         assertEquals(SpatialZone.CENTER, decision.primaryObstacle?.zone)
-        assertEquals("Chair detected ahead.", decision.announcementToSpeak?.text)
+        assertEquals("Chair, move left or right", decision.announcementToSpeak?.text)
     }
 
     @Test
@@ -100,7 +112,7 @@ class NavigationEngineTest {
 
         // t=1000: chair ahead announces
         val r1 = engine.processDetections(listOf(chairCenter), FrameQualityStatus.OK, 1000L, config)
-        assertEquals("Chair detected ahead.", r1.announcementToSpeak?.text)
+        assertEquals("Chair, move left or right", r1.announcementToSpeak?.text)
 
         // t=2000: inside chair's 2500ms per-object cooldown -> suppressed
         val r2 = engine.processDetections(listOf(chairCenter), FrameQualityStatus.OK, 2000L, config)
@@ -112,11 +124,11 @@ class NavigationEngineTest {
 
         // t=3700: different object ("bicycle" on the right) is NOT blocked by chair's cooldown
         val r4 = engine.processDetections(listOf(bikeRight), FrameQualityStatus.OK, 3700L, config)
-        assertEquals("Bicycle detected on the right.", r4.announcementToSpeak?.text)
+        assertEquals("Bicycle, move left", r4.announcementToSpeak?.text)
 
         // t=7200: after 6000ms identical repeat cooldown, chair ahead can announce again
         val r5 = engine.processDetections(listOf(chairCenter), FrameQualityStatus.OK, 7200L, config)
-        assertEquals("Chair detected ahead.", r5.announcementToSpeak?.text)
+        assertEquals("Chair, move left or right", r5.announcementToSpeak?.text)
     }
 
     @Test
@@ -128,7 +140,7 @@ class NavigationEngineTest {
             timestampMs = 1000L
         )
 
-        assertNull(decision.announcementToSpeak)
+        assertEquals("No object detected.", decision.announcementToSpeak?.text)
         assertFalse(decision.statusText.contains("clear", ignoreCase = true))
         assertFalse(decision.statusText.contains("safe", ignoreCase = true))
         assertTrue(decision.statusText.contains("distance", ignoreCase = true))

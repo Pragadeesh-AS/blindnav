@@ -78,6 +78,54 @@ class NavigationEngine {
         val lastSeenMs: Long
     )
 
+    // Pinhole scale reference: the same fully visible object at a measured one meter.
+    // Keep it only while a single matching object stays in view.
+    private var referenceHeight: Float? = null
+    private var sample: DetectedObstacle? = null
+
+    private fun estimateMetersFromPriorHeight(label: String, boxHeight: Float): Float {
+        val safeHeight = boxHeight.coerceAtLeast(0.05f)
+        val typicalMeters = when (label.lowercase()) {
+            "person" -> 1.65f
+            "bicycle", "motorcycle" -> 1.05f
+            "car", "taxi" -> 1.50f
+            "bus", "truck" -> 2.80f
+            "chair", "dining table", "desk" -> 0.80f
+            "couch", "sofa", "bed" -> 0.85f
+            "dog" -> 0.55f
+            "cat" -> 0.30f
+            "backpack", "suitcase", "handbag" -> 0.50f
+            "bottle", "cup" -> 0.22f
+            "laptop", "tv", "monitor" -> 0.45f
+            "potted plant" -> 0.65f
+            "stop sign", "traffic light", "fire hydrant" -> 1.20f
+            else -> 1.00f
+        }
+        return (typicalMeters / safeHeight).coerceIn(0.3f, 15.0f)
+    }
+
+    private fun buildGuidanceAction(zone: SpatialZone, meters: Float): String {
+        return when (zone) {
+            SpatialZone.CENTER -> "move left or right"
+            SpatialZone.LEFT -> "move right"
+            SpatialZone.RIGHT -> "move left"
+        }
+    }
+
+    @Synchronized
+    fun clearRangeReference() {
+        referenceHeight = null
+        sample = null
+    }
+
+    @Synchronized
+    fun calibrateRange(nowMs: Long): String {
+        val target = sample?.takeIf { nowMs - it.timestampMs in 0..1000 }
+            ?: return "Keep one whole object in view at a measured one meter, then try again."
+        referenceHeight = target.box.height
+        return "Reference set for this ${target.label}. Keep the same object and angle in view."
+    }
+
     private val tracks = mutableMapOf<String, TrackState>()
     private val lastObjectAnnouncementMs = mutableMapOf<String, Long>()
     private var lastGlobalAnnouncementMs: Long = 0L
@@ -95,6 +143,7 @@ class NavigationEngine {
     @Synchronized
     fun stop() {
         isRunning = false
+        clearRangeReference()
         tracks.clear()
     }
 
@@ -114,6 +163,7 @@ class NavigationEngine {
 
     @Synchronized
     fun reset() {
+        clearRangeReference()
         tracks.clear()
         lastObjectAnnouncementMs.clear()
         lastGlobalAnnouncementMs = 0L
@@ -145,6 +195,18 @@ class NavigationEngine {
 
         // 1. Confidence filtering
         val filtered = detections.filter { it.confidence >= config.minConfidenceThreshold }
+
+        val target = filtered.singleOrNull()?.takeIf {
+            frameQuality == FrameQualityStatus.OK && it.box.top > 0.02f && it.box.bottom < 0.98f &&
+                it.box.left > 0.02f && it.box.right < 0.98f && it.box.height > 0.04f
+        }
+        val previousSample = sample
+        if (target == null || previousSample == null || target.label != previousSample.label ||
+            timestampMs - previousSample.timestampMs > 1000 ||
+            target.box.left >= previousSample.box.right || target.box.right <= previousSample.box.left ||
+            target.box.top >= previousSample.box.bottom || target.box.bottom <= previousSample.box.top
+        ) referenceHeight = null
+        sample = target?.copy(timestampMs = timestampMs)
 
         // 2. Temporal smoothing across consecutive/recent frames
         val seenKeysThisFrame = mutableSetOf<String>()
@@ -200,7 +262,17 @@ class NavigationEngine {
             .filter { it.hitCount >= requiredHits && (timestampMs - it.lastSeenMs) <= config.trackExpiryMs }
             .map { track ->
                 val prominence = SpatialHazardAssessor.classifyVisualProminence(track.smoothedBox, track.label)
-                val spoken = SpatialHazardAssessor.buildSpokenAlert(track.label, track.zone)
+                val reference = referenceHeight
+                val estimatedMeters = if (reference != null && target != null && track.key in seenKeysThisFrame) {
+                    (reference / target.box.height).coerceIn(0.3f, 15.0f)
+                } else {
+                    estimateMetersFromPriorHeight(track.label, track.smoothedBox.height)
+                }
+                val labelCap = track.label.replaceFirstChar {
+                    if (it.isLowerCase()) it.titlecase(java.util.Locale.US) else it.toString()
+                }
+                val action = buildGuidanceAction(track.zone, estimatedMeters)
+                val spoken = "$labelCap, $action"
                 DetectedObstacle(
                     label = track.label,
                     confidence = track.smoothedConfidence,
@@ -213,11 +285,8 @@ class NavigationEngine {
                 )
             }
             .sortedWith(
-                compareByDescending<DetectedObstacle> { it.zone == SpatialZone.CENTER }
-                    .thenByDescending { it.urgency.priorityScore }
-                    .thenByDescending { SpatialHazardAssessor.isRelevantObstacleClass(it.label) }
-                    .thenByDescending { it.stabilityHits }
-                    .thenByDescending { it.box.areaRatio }
+                compareBy<DetectedObstacle> { estimateMetersFromPriorHeight(it.label, it.box.height) }
+                    .thenByDescending { it.zone == SpatialZone.CENTER }
                     .thenByDescending { it.confidence }
             )
 
@@ -232,20 +301,22 @@ class NavigationEngine {
         if (primary == null) {
             val healthPrompt = when (frameQuality) {
                 FrameQualityStatus.TOO_DARK ->
-                    "Camera view is too dark or covered. Turn on the flashlight or uncover the lens."
+                    "Wall or dark obstruction ahead, stop and check."
                 FrameQualityStatus.LOW_CONTRAST_OR_BLOCKED ->
-                    "Camera view lacks detail or may be obstructed."
+                    "Wall or obstruction ahead, stop and check."
                 FrameQualityStatus.BLURRY ->
-                    "Camera view appears blurry. Hold the camera steady."
+                    "Wall or blurry view ahead, stop and check."
                 FrameQualityStatus.OK -> null
             }
 
-            val announcement = if (healthPrompt != null && !isMuted && config.autoAnnounce) {
-                if (canEmitCameraHealthAlert(timestampMs, config.cameraHealthCooldownMs)) {
+            val announcement = if (!isMuted && config.autoAnnounce) {
+                val prompt = healthPrompt ?: "No object detected."
+                val cooldownMs = if (healthPrompt != null) config.cameraHealthCooldownMs else 4000L
+                if (canEmitCameraHealthAlert(timestampMs, cooldownMs)) {
                     lastCameraHealthAlertMs = timestampMs
-                    lastAnnouncementText = healthPrompt
+                    lastAnnouncementText = prompt
                     NavigationAnnouncement(
-                        text = healthPrompt,
+                        text = prompt,
                         priority = SpeechPriority.SYSTEM,
                         hapticPattern = null
                     )

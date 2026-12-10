@@ -232,8 +232,7 @@ class WakeWordDetector(
         runCatching {
             val rec = recognizer ?: Recognizer(
                 model,
-                WakeWordMatcher.SAMPLE_RATE_HZ,
-                WakeWordMatcher.grammarJson
+                WakeWordMatcher.SAMPLE_RATE_HZ
             ).also { recognizer = it }
 
             val service = SpeechService(rec, WakeWordMatcher.SAMPLE_RATE_HZ)

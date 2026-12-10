@@ -153,24 +153,15 @@ fun NavigationAssistScreen(
                 DetectionMenuItem(if (uiState.isMuted) "Unmute alerts" else "Mute alerts",
                     { menuOpen = false }, viewModel::toggleMute)
                 DetectionMenuItem("Repeat last alert", { menuOpen = false }, viewModel::repeatLastAnnouncement)
-                DetectionMenuItem(
-                    if (depthPreview.enabled) "Hide relative depth" else "Show relative depth",
-                    { menuOpen = false },
-                    viewModel::toggleDepthPreview
-                )
+                if (activeStatus != null && uiState.isScanningActive) {
+                    DetectionMenuItem("Set distance reference: object is 1 meter away",
+                        { menuOpen = false }, viewModel::calibrateRange)
+                }
                 if (activeStatus?.hasFlashUnit == true) {
                     DetectionMenuItem(if (activeStatus.isTorchEnabled) "Flashlight off" else "Flashlight on",
                         { menuOpen = false }) { viewModel.toggleTorch() }
                 }
             }
-        }
-
-        if (depthPreview.enabled && uiState.isScanningActive && activeStatus != null) {
-            RelativeDepthPanel(
-                state = depthPreview,
-                mirrored = mirrorPreview,
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-            )
         }
 
         if (spokenCaption != null || (activeStatus != null && uiState.isScanningActive)) {
